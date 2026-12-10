@@ -143,7 +143,7 @@ def main():
             "id": g["id"], "name": g["nombre"], "url": g["urlname"], "city": g["ciudad"],
             "country": g["pais"], "continent": CONTINENT.get(g["pais"], "AS"), "type": g["tipo"],
             "meetups": g["meetups_2026"], "reach": g["alcance_2026"],
-            "newMembers": g["miembros"], "members": g["miembros_total"],
+            "members": g["miembros_total"],
             "lat": round(lat, 3), "lng": round(lng, 3), "geo": how,
         })
 

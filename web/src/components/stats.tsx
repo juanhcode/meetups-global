@@ -128,7 +128,7 @@ export function Kpis({ sum, CountUp }: { sum: Totals; CountUp: React.ComponentTy
     [sum.countries, t.kCountries],
     [sum.meetups, t.kMeetups],
     [sum.reach, t.kReach],
-    [sum.newMembers, t.kNew],
+    [sum.members, t.kMembers],
   ];
   return (
     <dl className="grid grid-cols-2 border-t border-l border-line sm:grid-cols-3">

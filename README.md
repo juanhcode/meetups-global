@@ -1,7 +1,7 @@
 # AWS Community Global
 
 Estadísticas 2026 de los grupos de la comunidad AWS (Student Builder Groups y User Groups) en todo el mundo:
-grupos, meetups realizados, alcance (RSVP confirmados) y miembros nuevos del año, con filtros por tipo, continente y país.
+grupos, meetups realizados, alcance (RSVP confirmados) y miembros, con filtros por tipo, continente y país.
 
 Sitio: https://awscommunity.live/
 
@@ -11,7 +11,7 @@ Sitio: https://awscommunity.live/
 ## Cómo funciona
 
 - `scrape_global.py` descubre grupos con "AWS" en el nombre usando la API GraphQL pública de Meetup (sin login),
-  descarga sus eventos pasados de 2026, el total de miembros y los miembros con fecha de ingreso en 2026.
+  descarga sus eventos pasados de 2026 y el total de miembros.
 - Genera `output/global_grupos_2026.json`, `output/global_eventos_2026.csv` y `index.html` (versión anterior, a partir de `template.html`).
 - La cobertura es de mejor esfuerzo: la búsqueda de Meetup devuelve máximo 200 resultados por consulta,
   así que se consulta desde ~260 ciudades con varias frases. Puede faltar algún grupo.
@@ -48,5 +48,8 @@ cp .deploy.env.example .deploy.env   # completar con tu perfil, bucket y distrib
 ## Notas sobre los datos
 
 - Alcance = suma de RSVP "yes" de eventos PAST de 2026, no asistencia física verificada.
-- Miembros nuevos = membresías actuales con `joinTime` en 2026 (quien se unió y luego salió no se cuenta).
+- Miembros = total actual de cada grupo (`stats.memberCounts.all`).
+- Desde diciembre de 2026 la API anónima de Meetup devuelve los RSVP en 0 y no expone la lista de miembros.
+  Los asistentes se leen de la página pública de cada evento y se guardan en `output/cache_asistentes.json`,
+  así que solo se consultan los eventos nuevos. La métrica de miembros nuevos del año se retiró: ya no se puede obtener sin login.
 - Los datos son públicos de Meetup y se muestran agregados por grupo.

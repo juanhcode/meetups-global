@@ -3,8 +3,8 @@
 Scraper GLOBAL — AWS Community (SBG + UG)
 
 Descubre grupos AWS en todo el mundo con la búsqueda pública de Meetup
-(sin login), descarga sus eventos PAST del año objetivo, el total de miembros
-y los miembros NUEVOS del año (joinTime), y genera index.html.
+(sin login), descarga sus eventos PAST del año objetivo y el total de miembros, y genera
+index.html.
 
 Notas sobre el descubrimiento:
   * groupSearch devuelve como máximo 200 resultados por consulta y el ranking es
@@ -113,7 +113,12 @@ CITIES = [
     ("Kingston", 18.00, -76.79, 200), ("Puerto España", 10.65, -61.52, 200),
     # Sudamérica
     ("Bogotá", 4.65, -74.10, 150), ("Medellín", 6.25, -75.57, 150), ("Cali", 3.45, -76.53, 150),
-    ("Barranquilla", 10.96, -74.80, 200), ("Bucaramanga", 7.12, -73.12, 200), ("Caracas", 10.48, -66.86, 300),
+    ("Barranquilla", 10.96, -74.80, 200), ("Bucaramanga", 7.12, -73.12, 200),
+    # Ciudades colombianas intermedias (la búsqueda desde Bogotá/Medellín/Cali no las cubre)
+    ("Cúcuta", 7.89, -72.50, 100), ("Cartagena", 10.39, -75.51, 150), ("Duitama", 5.83, -73.03, 100),
+    ("Villavicencio", 4.15, -73.64, 100), ("Pereira", 4.81, -75.69, 100), ("Manizales", 5.07, -75.52, 100),
+    ("Neiva", 2.93, -75.28, 150), ("Pasto", 1.21, -77.28, 150), ("Ibagué", 4.44, -75.23, 100),
+    ("Santa Marta", 11.24, -74.20, 150), ("Caracas", 10.48, -66.86, 300),
     ("Quito", -0.22, -78.51, 200), ("Guayaquil", -2.17, -79.92, 200), ("Lima", -12.05, -77.04, 250),
     ("La Paz", -16.50, -68.15, 250), ("Santa Cruz BO", -17.78, -63.18, 250), ("Santiago", -33.45, -70.67, 200),
     ("Buenos Aires", -34.61, -58.38, 200), ("Córdoba AR", -31.42, -64.18, 250), ("Montevideo", -34.90, -56.19, 250),
@@ -199,10 +204,15 @@ Q_EVENTS = """query($u:String!,$s:EventStatus!,$after:String){
       pageInfo{hasNextPage endCursor}
       edges{node{id title dateTime eventType rsvps{yesCount}}}}}}"""
 
-# La API no pagina memberships con cursor, así que se pide todo en una consulta.
+# Desde dic-2026 la API anónima devuelve rsvps y memberships vacíos (en 0).
+# El total de miembros sale de stats y los asistentes, de la página pública de
+# cada evento. Los miembros nuevos del año (joinTime) ya no se pueden obtener.
 Q_MEMBERS = """query($u:String!){
-  groupByUrlname(urlname:$u){
-    memberships(first:20000){ totalCount edges{ metadata{ joinTime } } }}}"""
+  groupByUrlname(urlname:$u){ stats{ memberCounts{ all } } }}"""
+
+CACHE_ASIST = os.path.join(OUT, "cache_asistentes.json")  # id de evento -> RSVP "yes"
+WEB_DATA = os.path.join(HERE, "web", "public", "data")
+GOING_RE = re.compile(r'"goingCount":\{"__typename":"RsvpConnection","totalCount":(\d+)\}')
 
 AWS_RE = re.compile(r'\baws\b|amazon web services')
 
@@ -303,20 +313,64 @@ def fetch_past_events(urlname):
 
 
 def fetch_members(urlname):
-    """(miembros_totales, miembros_nuevos_YEAR, truncado)"""
+    """Total de miembros del grupo (0 si no se pudo leer)."""
     try:
-        d = post(Q_MEMBERS, {"u": urlname}, timeout=90)
-        g = d.get("groupByUrlname")
-        if g and g.get("memberships"):
-            m = g["memberships"]
-            total = m["totalCount"] or 0
-            edges = m.get("edges") or []
-            nuevos = sum(1 for e in edges
-                         if ((e.get("metadata") or {}).get("joinTime") or "")[:4] == str(YEAR))
-            return total, nuevos, len(edges) < total
+        d = post(Q_MEMBERS, {"u": urlname})
+        g = d.get("groupByUrlname") or {}
+        return ((g.get("stats") or {}).get("memberCounts") or {}).get("all") or 0
     except Exception:
-        pass
-    return 0, 0, False
+        return 0
+
+
+def load_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return default
+
+
+def load_cache():
+    """Caché de asistentes por evento. La primera vez se siembra con los datos ya
+    publicados en web/public/data (última corrida con la API completa)."""
+    asist = load_json(CACHE_ASIST, None)
+    if asist is None:
+        asist = {e[5]: e[4] for e in load_json(os.path.join(WEB_DATA, "events.json"), [])}
+    return asist
+
+
+def fetch_going(url):
+    """RSVP "yes" de un evento, leído de su página pública. None si falla."""
+    for attempt in range(3):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": HEAD["User-Agent"]})
+            html = urllib.request.urlopen(req, timeout=40, context=SSL_CTX).read().decode("utf-8", "replace")
+            m = GOING_RE.search(html)
+            return int(m.group(1)) if m else None
+        except Exception:
+            time.sleep(2 * (attempt + 1))
+    return None
+
+
+def fill_attendance(event_rows, cache):
+    """Completa 'asistentes' con la caché y consulta solo los eventos nuevos."""
+    def eid(e):
+        return e["url"].rstrip("/").rsplit("/", 1)[-1]
+    missing = [e for e in event_rows if eid(e) not in cache]
+    print(f"\n👥 Asistentes: {len(event_rows) - len(missing)} en caché, {len(missing)} eventos por consultar")
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        futs = {ex.submit(fetch_going, e["url"]): e for e in missing}
+        for i, fut in enumerate(as_completed(futs), 1):
+            n = fut.result()
+            if n is not None:
+                cache[eid(futs[fut])] = n
+            if i % 50 == 0:
+                print(f"   {i}/{len(missing)}")
+    fails = sum(1 for e in missing if eid(e) not in cache)
+    if fails:
+        print(f"   ⚠ {fails} eventos sin dato de asistentes (cuentan como 0)")
+    for e in event_rows:
+        e["asistentes"] = cache.get(eid(e), 0)
 
 
 def process_group(g):
@@ -330,22 +384,21 @@ def process_group(g):
     }
     try:
         evs = fetch_past_events(urlname)
-        total, nuevos, trunc = fetch_members(urlname)
+        total = fetch_members(urlname)
     except Exception as e:
-        return {**base, "meetups_2026": 0, "alcance_2026": 0, "miembros": 0,
+        return {**base, "meetups_2026": 0, "alcance_2026": 0,
                 "miembros_total": 0, "error": str(e)[:120]}, [], False
     evs_y = [e for e in evs if (e.get("dateTime") or "")[:4] == str(YEAR)]
-    alcance = sum((e.get("rsvps") or {}).get("yesCount", 0) or 0 for e in evs_y)
-    row = {**base, "meetups_2026": len(evs_y), "alcance_2026": alcance,
-           "miembros": nuevos, "miembros_total": total}
+    row = {**base, "meetups_2026": len(evs_y), "alcance_2026": 0,
+           "miembros_total": total}
     event_rows = [{
         "pais": country, "tipo_grupo": base["tipo"], "grupo": g["name"],
         "ciudad": g.get("city", ""), "fecha": ev["dateTime"][:10], "titulo": ev["title"],
         "tipo_evento": ev.get("eventType", ""),
-        "asistentes": (ev.get("rsvps") or {}).get("yesCount", 0),
+        "asistentes": 0,  # se completa en fill_attendance
         "url": f"https://www.meetup.com/{urlname}/events/{ev['id']}/",
     } for ev in sorted(evs_y, key=lambda e: e["dateTime"])]
-    return row, event_rows, trunc
+    return row, event_rows
 
 
 def run():
@@ -358,23 +411,29 @@ def run():
     groups.update(added)
     print(f"   → {len(groups)} grupos únicos ({len(added)} añadidos desde el proyecto LATAM)\n")
 
-    rows, event_rows, truncated = [], [], []
+    rows, event_rows = [], []
     total = len(groups)
     with ThreadPoolExecutor(max_workers=WORKERS) as ex:
         futs = {ex.submit(process_group, g): g for g in groups.values()}
         for i, fut in enumerate(as_completed(futs), 1):
             g = futs[fut]
-            row, evs, trunc = fut.result()
+            row, evs = fut.result()
             rows.append(row)
             event_rows.extend(evs)
-            if trunc:
-                truncated.append(g["name"])
             flag = " ⚠ ERROR " + row["error"] if row.get("error") else ""
             print(f"[{i}/{total}] [{row['tipo']}][{row['pais'].upper()}] {g['name'][:48]:<48} "
-                  f"{row['meetups_2026']:>3}m · {row['alcance_2026']:>5}a · nuevos {row['miembros']:>5}{flag}")
+                  f"{row['meetups_2026']:>3}m · {row['miembros_total']:>6} miembros{flag}")
 
-    if truncated:
-        print(f"\n⚠ Membresías truncadas (nuevos subestimado) en: {', '.join(truncated)}")
+    asist = load_cache()
+    fill_attendance(event_rows, asist)
+    by_group = {}
+    for e in event_rows:
+        by_group.setdefault(e["url"].split("/")[3], 0)
+        by_group[e["url"].split("/")[3]] += e["asistentes"] or 0
+    for r in rows:
+        r["alcance_2026"] = by_group.get(r["urlname"], 0)
+    with open(CACHE_ASIST, "w", encoding="utf-8") as f:
+        json.dump(asist, f, separators=(",", ":"), sort_keys=True)
 
     event_rows.sort(key=lambda e: (e["pais"], e["grupo"], e["fecha"]))
     ranking = sorted(rows, key=lambda r: (r["meetups_2026"], r["alcance_2026"]), reverse=True)
@@ -386,7 +445,6 @@ def run():
             "activos": sum(1 for r in gs if r["meetups_2026"] > 0),
             "meetups": sum(r["meetups_2026"] for r in gs),
             "alcance": sum(r["alcance_2026"] for r in gs),
-            "miembros": sum(r["miembros"] for r in gs),
             "miembros_total": sum(r["miembros_total"] for r in gs),
         }
 
@@ -417,16 +475,16 @@ def run():
     t = totales["ALL"]
     print(f"\n{'=' * 78}")
     print(f" GLOBAL {YEAR}: {t['grupos']} grupos · {t['activos']} activos · {t['meetups']} meetups · "
-          f"alcance {t['alcance']} · miembros nuevos {t['miembros']}")
+          f"alcance {t['alcance']} · miembros {t['miembros_total']}")
     print(f"{'=' * 78}")
-    print(f"{'País':<22} {'Grupos':>7} {'Activos':>8} {'Meetups':>8} {'Alcance':>8} {'Nuevos':>8}")
+    print(f"{'País':<22} {'Grupos':>7} {'Activos':>8} {'Meetups':>8} {'Alcance':>8} {'Miembros':>9}")
     print("-" * 78)
     for p in sorted(paises, key=lambda p: -totales[p]["meetups"])[:30]:
         tt = totales[p]
         if tt["meetups"] == 0:
             continue
         print(f"  {COUNTRIES.get(p, p.upper()):<20} {tt['grupos']:>7} {tt['activos']:>8} "
-              f"{tt['meetups']:>8} {tt['alcance']:>8} {tt['miembros']:>8}")
+              f"{tt['meetups']:>8} {tt['alcance']:>8} {tt['miembros_total']:>9}")
     print(f"{'=' * 78}")
     print(f"\nArchivos en {OUT}/  +  index.html")
 

@@ -186,7 +186,7 @@ code{background:var(--card2);padding:1px 5px;border-radius:4px;font-size:11px;}
   <div class="kpi"><div class="num" id="kpi-paises">—</div><div class="lbl">Países</div></div>
   <div class="kpi"><div class="num" id="kpi-meetups">—</div><div class="lbl">Meetups 2026</div></div>
   <div class="kpi"><div class="num" id="kpi-alcance">—</div><div class="lbl">Alcance total</div></div>
-  <div class="kpi"><div class="num" id="kpi-miembros">—</div><div class="lbl">Miembros nuevos 2026</div></div>
+  <div class="kpi"><div class="num" id="kpi-miembros">—</div><div class="lbl">Miembros</div></div>
 </div>
 
 <!-- Mapa de países (cards) -->
@@ -213,7 +213,7 @@ code{background:var(--card2);padding:1px 5px;border-radius:4px;font-size:11px;}
   <div class="sort-row" id="sortRow">
     <button class="pill active" data-sort="meetups">Por meetups</button>
     <button class="pill" data-sort="alcance">Por alcance</button>
-    <button class="pill" data-sort="miembros">Por miembros nuevos</button>
+    <button class="pill" data-sort="miembros">Por miembros</button>
   </div>
   <div class="card">
     <table>
@@ -222,7 +222,7 @@ code{background:var(--card2);padding:1px 5px;border-radius:4px;font-size:11px;}
         <th>Grupo</th>
         <th class="num">Meetups</th>
         <th class="num">Alcance</th>
-        <th class="num">Miembros nuevos 2026</th>
+        <th class="num">Miembros</th>
         <th class="bar-cell">Relativo</th>
       </tr></thead>
       <tbody id="rankingBody"></tbody>
@@ -240,7 +240,7 @@ code{background:var(--card2);padding:1px 5px;border-radius:4px;font-size:11px;}
 <footer>
   <p class="note">
     Datos obtenidos de la API pública de Meetup, grupos con "AWS" en el nombre, descubiertos con búsquedas por ciudad (cobertura de mejor esfuerzo: puede faltar algún grupo).
-    <strong>Miembros nuevos</strong> = membresías con fecha de ingreso en 2026 entre los miembros actuales. <strong>Alcance</strong> = suma de RSVP confirmados (<code>yesCount</code>), no asistencia física verificada.
+    <strong>Miembros</strong> = total actual de cada grupo. <strong>Alcance</strong> = suma de RSVP confirmados (<code>yesCount</code>), no asistencia física verificada.
     Solo se cuentan eventos con estado <em>PAST</em> del año 2026.
   </p>
   <p id="genDate" class="muted"></p>
@@ -291,7 +291,7 @@ function filtered() {
 
 function sortVal(g) {
   if (sortBy === "alcance")  return g.alcance_2026;
-  if (sortBy === "miembros") return g.miembros;
+  if (sortBy === "miembros") return g.miembros_total;
   return g.meetups_2026;
 }
 
@@ -310,7 +310,7 @@ function renderKpis() {
   const activos  = gs.filter(g => g.meetups_2026 > 0);
   const meetups  = gs.reduce((s,g) => s + g.meetups_2026, 0);
   const alcance  = gs.reduce((s,g) => s + g.alcance_2026, 0);
-  const miembros = gs.reduce((s,g) => s + g.miembros, 0);
+  const miembros = gs.reduce((s,g) => s + g.miembros_total, 0);
   const paises   = new Set(activos.map(g => g.pais)).size;
   document.getElementById("kpi-grupos").textContent   = gs.length;
   document.getElementById("kpi-activos").textContent  = activos.length;
@@ -470,7 +470,7 @@ function renderRanking() {
       <td><span class="badge-type ${g.tipo}">${g.tipo}</span> ${paisShow}<span class="gname">${g.nombre}</span> ${inact}</td>
       <td class="num">${g.meetups_2026}</td>
       <td class="num">${g.alcance_2026}</td>
-      <td class="num">${g.miembros.toLocaleString("es")}</td>
+      <td class="num">${g.miembros_total.toLocaleString("es")}</td>
       <td class="bar-cell"><div class="bar" style="width:${Math.max(pct,2)}%"></div></td>
     </tr>`;
   }).join("");
@@ -496,7 +496,7 @@ function renderDetail() {
       <summary>
         <span class="badge-type ${g.tipo}">${g.tipo}</span>
         ${paisInfo}<span>${g.nombre}</span>
-        <span class="muted" style="font-weight:400">· ${g.meetups_2026} meetups · ${g.alcance_2026} alcance · ${g.miembros.toLocaleString("es")} miembros nuevos</span>
+        <span class="muted" style="font-weight:400">· ${g.meetups_2026} meetups · ${g.alcance_2026} alcance · ${g.miembros_total.toLocaleString("es")} miembros</span>
         <span class="chev">▶</span>
       </summary>
       <table class="ev-table">

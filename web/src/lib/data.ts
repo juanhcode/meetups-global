@@ -11,7 +11,6 @@ export interface Group {
   type: GroupType;
   meetups: number;
   reach: number;
-  newMembers: number;
   members: number;
   lat: number;
   lng: number;
@@ -56,19 +55,19 @@ export interface Totals {
   countries: number;
   meetups: number;
   reach: number;
-  newMembers: number;
+  members: number;
 }
 
 export function totals(gs: Group[]): Totals {
   const countries = new Set<string>();
-  let active = 0, meetups = 0, reach = 0, newMembers = 0;
+  let active = 0, meetups = 0, reach = 0, members = 0;
   for (const g of gs) {
     if (g.meetups > 0) { active++; countries.add(g.country); }
     meetups += g.meetups;
     reach += g.reach;
-    newMembers += g.newMembers;
+    members += g.members;
   }
-  return { groups: gs.length, active, countries: countries.size, meetups, reach, newMembers };
+  return { groups: gs.length, active, countries: countries.size, meetups, reach, members };
 }
 
 /** Grupos que comparten coordenadas = una ciudad en el globo. */
@@ -133,19 +132,17 @@ export interface CountryStat {
   active: number;
   meetups: number;
   reach: number;
-  newMembers: number;
 }
 
 export function byCountry(gs: Group[]): CountryStat[] {
   const m = new Map<string, CountryStat>();
   for (const g of gs) {
     let c = m.get(g.country);
-    if (!c) { c = { code: g.country, groups: 0, active: 0, meetups: 0, reach: 0, newMembers: 0 }; m.set(g.country, c); }
+    if (!c) { c = { code: g.country, groups: 0, active: 0, meetups: 0, reach: 0 }; m.set(g.country, c); }
     c.groups++;
     if (g.meetups > 0) c.active++;
     c.meetups += g.meetups;
     c.reach += g.reach;
-    c.newMembers += g.newMembers;
   }
   return [...m.values()].sort((a, b) => b.meetups - a.meetups || b.reach - a.reach);
 }

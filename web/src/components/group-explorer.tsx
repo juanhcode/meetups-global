@@ -7,7 +7,7 @@ import { useI18n } from "@/lib/i18n";
 import { Flag } from "@/components/flag";
 import { cn } from "@/lib/utils";
 
-export type SortKey = "meetups" | "reach" | "newMembers";
+export type SortKey = "meetups" | "reach" | "members";
 const PAGE = 40;
 const SBG_COLOR = "#e3af35";
 const UG_COLOR = "#e8e2d6";
@@ -60,8 +60,8 @@ export function GroupExplorer({ groups, events, openId, onOpen, query, onQuery, 
 
   const exportCsv = () => {
     const rows = [
-      ["rank", "group", "type", "city", "country", "meetups_2026", "rsvps_2026", "new_members_2026", "members", "url"],
-      ...shown.map((g, i) => [i + 1, g.name, g.type, g.city, country(g.country), g.meetups, g.reach, g.newMembers, g.members, `https://www.meetup.com/${g.url}/`]),
+      ["rank", "group", "type", "city", "country", "meetups_2026", "rsvps_2026", "members", "url"],
+      ...shown.map((g, i) => [i + 1, g.name, g.type, g.city, country(g.country), g.meetups, g.reach, g.members, `https://www.meetup.com/${g.url}/`]),
     ];
     const csv = rows.map((r) => r.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(",")).join("\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
@@ -74,7 +74,7 @@ export function GroupExplorer({ groups, events, openId, onOpen, query, onQuery, 
   const sorts: { id: SortKey; label: string }[] = [
     { id: "meetups", label: t.sortMeetups },
     { id: "reach", label: t.sortReach },
-    { id: "newMembers", label: t.sortNew },
+    { id: "members", label: t.sortMembers },
   ];
 
   return (
@@ -185,7 +185,6 @@ function Row({ rank, group: g, sort, pct, open, events, onToggle }: {
   const details: [string, ReactNode][] = [
     [t.sortMeetups, num(g.meetups)],
     [t.reach, num(g.reach)],
-    [t.newMembers, num(g.newMembers)],
     [t.members, num(g.members)],
   ];
 
@@ -216,7 +215,7 @@ function Row({ rank, group: g, sort, pct, open, events, onToggle }: {
         <span className="shrink-0 text-right">
           <span className="block text-sm font-semibold tabular-nums text-fg">{num(g[sort])}</span>
           <span className="block text-[11px] text-muted-fg">
-            {sort === "meetups" ? t.sortMeetups.toLowerCase() : sort === "reach" ? t.reach : t.newMembers}
+            {sort === "meetups" ? t.sortMeetups.toLowerCase() : sort === "reach" ? t.reach : t.members}
           </span>
         </span>
         <Icon className={cn("shrink-0 text-muted-fg transition-transform duration-200 motion-reduce:transition-none", open && "rotate-180")}>
