@@ -281,10 +281,11 @@ def discover_groups():
     return found
 
 
-def load_latam_known():
-    """Grupos ya descubiertos por el proyecto LATAM (mismo formato de nodo)."""
+def load_known(path):
+    """Grupos ya conocidos en un JSON de salida (de este proyecto o de LATAM),
+    con el mismo formato de nodo que devuelve la búsqueda."""
     try:
-        with open(LATAM_JSON, encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             d = json.load(f)
     except Exception:
         return {}
@@ -293,6 +294,19 @@ def load_latam_known():
         out[g["id"]] = {"id": g["id"], "name": g["nombre"], "urlname": g["urlname"],
                         "city": g.get("ciudad", ""), "country": g.get("pais", "")}
     return out
+
+
+Q_GROUP = """query($u:String!){ groupByUrlname(urlname:$u){ id name urlname city country } }"""
+
+
+def still_exists(node):
+    """Nodo actualizado si el grupo sigue en Meetup con "AWS" en el nombre; si no, None.
+    Si la consulta falla, se conserva el grupo (mejor que perderlo por un error de red)."""
+    try:
+        g = post(Q_GROUP, {"u": node["urlname"]}).get("groupByUrlname")
+    except Exception:
+        return node
+    return g if g and is_aws(g) else None
 
 
 def fetch_past_events(urlname):
@@ -406,10 +420,23 @@ def run():
 
     print(f"🔍 Descubriendo grupos AWS en el mundo ({len(CITIES)} ciudades × {len(QUERIES)} búsquedas)...")
     groups = discover_groups()
-    known = load_latam_known()
-    added = {k: v for k, v in known.items() if k not in groups}
-    groups.update(added)
-    print(f"   → {len(groups)} grupos únicos ({len(added)} añadidos desde el proyecto LATAM)\n")
+    found = len(groups)
+    # La búsqueda es difusa y no siempre devuelve los mismos grupos: se suman los
+    # ya conocidos (corrida anterior y proyecto LATAM) que sigan existiendo.
+    known = {**load_known(LATAM_JSON), **load_known(os.path.join(OUT, "global_grupos_2026.json"))}
+    missing = [v for k, v in known.items() if k not in groups]
+    gone = []
+    with ThreadPoolExecutor(max_workers=WORKERS) as ex:
+        for node, g in zip(missing, ex.map(still_exists, missing)):
+            if g:
+                groups[g["id"]] = g
+            else:
+                gone.append(node["name"])
+    print(f"   → {len(groups)} grupos únicos: {found} encontrados en la búsqueda, "
+          f"{len(groups) - found} ya conocidos que la búsqueda no devolvió")
+    if gone:
+        print(f"   ✗ {len(gone)} grupos ya no existen o dejaron de ser AWS: {', '.join(gone)}")
+    print()
 
     rows, event_rows = [], []
     total = len(groups)

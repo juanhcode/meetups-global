@@ -14,7 +14,9 @@ Sitio: https://awscommunity.live/
   descarga sus eventos pasados de 2026 y el total de miembros.
 - Genera `output/global_grupos_2026.json`, `output/global_eventos_2026.csv` y `index.html` (versión anterior, a partir de `template.html`).
 - La cobertura es de mejor esfuerzo: la búsqueda de Meetup devuelve máximo 200 resultados por consulta,
-  así que se consulta desde ~260 ciudades con varias frases. Puede faltar algún grupo.
+  así que se consulta desde ~270 ciudades con varias frases. Puede faltar algún grupo que nunca haya aparecido.
+- Como la búsqueda no devuelve siempre los mismos grupos, cada corrida suma los ya conocidos de la corrida anterior
+  y solo descarta los que Meetup confirma que ya no existen (o que dejaron de llevar "AWS" en el nombre).
 
 ## Uso
 
